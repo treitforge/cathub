@@ -168,11 +168,11 @@ fn is_query(frame: &[u8]) -> bool {
 
 #[async_trait]
 impl RadioBackend for Ts590Backend {
-    async fn poll(&self, link: &RadioLink, state: &StateHandle) -> Result<(), BackendError> {
+    async fn poll(&self, link: &RadioLink, _state: &StateHandle) -> Result<(), BackendError> {
         for &cmd in POLL_COMMANDS {
             let verb = cmd.get(..2).unwrap_or(cmd).to_vec();
-            let reply = link.submit(cmd.to_vec(), Expect::Reply(vec![verb])).await?;
-            let _ = self.record_event(&reply, state, RadioEventSource::PollDiff);
+            link.submit(cmd.to_vec(), Expect::PollReply(vec![verb]))
+                .await?;
         }
         Ok(())
     }
@@ -309,6 +309,34 @@ impl RadioBackend for Ts590Backend {
     }
 
     fn record_event(&self, frame: &[u8], state: &StateHandle, source: RadioEventSource) -> bool {
+        if let Some(payload) = frame
+            .strip_prefix(b"PC")
+            .and_then(|body| body.strip_suffix(b";"))
+        {
+            let Some(watts) = std::str::from_utf8(payload)
+                .ok()
+                .filter(|text| text.len() == 3 && text.as_bytes().iter().all(u8::is_ascii_digit))
+                .and_then(|text| text.parse().ok())
+            else {
+                state.clear_tx_power();
+                return false;
+            };
+            let snapshot = state.snapshot();
+            let tx_vfo = if snapshot.split {
+                snapshot.tx_vfo
+            } else {
+                snapshot.rx_vfo
+            };
+            let max_watts = max_power_watts(snapshot.vfo(tx_vfo).mode);
+            state.record(
+                StateChange::TxPower {
+                    power: Some(TxPower::from_watts(watts, max_watts)),
+                },
+                source,
+            );
+            return true;
+        }
+
         if let Some(status) = parse_if_status(frame) {
             record_if_status(state, status, source);
             return true;
@@ -367,24 +395,6 @@ impl RadioBackend for Ts590Backend {
                 );
                 true
             }),
-            b"PC" => parse_u64(payload)
-                .and_then(|watts| u32::try_from(watts).ok())
-                .is_some_and(|watts| {
-                    let snapshot = state.snapshot();
-                    let tx_vfo = if snapshot.split {
-                        snapshot.tx_vfo
-                    } else {
-                        snapshot.rx_vfo
-                    };
-                    let max_watts = max_power_watts(snapshot.vfo(tx_vfo).mode);
-                    state.record(
-                        StateChange::TxPower {
-                            power: Some(TxPower::from_watts(watts, max_watts)),
-                        },
-                        source,
-                    );
-                    true
-                }),
             _ => false,
         }
     }
@@ -753,8 +763,8 @@ mod tests {
         assert!(state.snapshot().ptt);
     }
 
-    #[tokio::test]
-    async fn poll_reads_back_freq_and_mode() {
+    #[tokio::test(start_paused = true)]
+    async fn poll_reads_freq_mode_and_power_and_discards_failed_power_reads() {
         let (link, raw_rx) = link_channel();
         let backend = Arc::new(Ts590Backend::new());
         let arc: Arc<dyn RadioBackend> = backend.clone();
@@ -767,6 +777,7 @@ mod tests {
             let (mut rd, mut wr) = tokio::io::split(radio_side);
             let mut frame = Vec::new();
             let mut byte = [0u8; 1];
+            let mut pc_reads = 0;
             loop {
                 if rd.read(&mut byte).await.unwrap_or(0) == 0 {
                     break;
@@ -779,7 +790,15 @@ mod tests {
                         b"IF;" => b"IF000070300000000+0000000000030000000;",
                         b"MD;" => b"MD3;",
                         b"DA;" => b"DA1;",
-                        b"PC;" => b"PC050;",
+                        b"PC;" => {
+                            pc_reads += 1;
+                            match pc_reads {
+                                1 => b"PC050;",
+                                2 => b"PCbad;",
+                                3 => b"PC020;",
+                                _ => b"",
+                            }
+                        }
                         _ => b"",
                     };
                     let _ = wr.write_all(answer).await;
@@ -795,6 +814,27 @@ mod tests {
         assert_eq!(snap.vfo(Vfo::A).mode, Mode::Cw);
         assert!(snap.vfo(Vfo::A).data, "DA; reply should set the DATA flag");
         assert_eq!(snap.tx_power, Some(TxPower::from_watts(50, 100)));
+
+        backend
+            .poll(&link, &state)
+            .await
+            .expect("poll with invalid power reply");
+        assert_eq!(state.snapshot().tx_power, None);
+
+        backend
+            .poll(&link, &state)
+            .await
+            .expect("poll with valid power reply");
+        assert_eq!(
+            state.snapshot().tx_power,
+            Some(TxPower::from_watts(20, 100))
+        );
+
+        assert!(matches!(
+            backend.poll(&link, &state).await,
+            Err(BackendError::Timeout)
+        ));
+        assert_eq!(state.snapshot().tx_power, None);
     }
 
     #[tokio::test]

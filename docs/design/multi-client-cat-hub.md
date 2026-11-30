@@ -78,8 +78,9 @@ and reads configured power from `PC;`.
 
 The bridge backend is the sole client of a private downstream `rigctld`. Client applications
 still connect to CatHub, not to that private process. Required state probes drive the common
-snapshot. Optional split and power probes can return Hamlib's not-supported result without
-failing baseline operation.
+snapshot. Optional split probes can return Hamlib's not-supported result without a failure
+of baseline operation. The bridge omits power queries because some Hamlib backends change
+radio power during an `RFPOWER` read. [Hamlib issue 2240](https://github.com/Hamlib/Hamlib/issues/2240)
 
 ### Loopback
 
@@ -96,6 +97,13 @@ digital-mode programs allowed to write and key PTT.
 The endpoint implements the tested subset of the `rigctld` network protocol.
 It includes ordinary and extended-response forms for supported clients.
 Captured transcripts and tests define compatibility. CatHub does not claim support for every Hamlib command.
+
+The CatHub extension `l TX_POWER_WATTS` or `\get_level TX_POWER_WATTS` requires
+`read` permission. It returns the last valid configured power from the native TS-590
+`PC;` observation. The plain reply is one line of decimal watts with up to three
+fractional digits. The extended reply labels this value `TX_POWER_WATTS`.
+CatHub returns `RPRT -11` when power is unavailable, including on a rigctld bridge.
+The request reads the cache and sends no CAT command.
 
 ### Serial CAT
 

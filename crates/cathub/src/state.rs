@@ -312,6 +312,14 @@ impl StateHandle {
         }
     }
 
+    /// Discard a power observation when the transport cannot refresh it.
+    pub(crate) fn clear_tx_power(&self) {
+        self.record(
+            StateChange::TxPower { power: None },
+            RadioEventSource::PollDiff,
+        );
+    }
+
     /// Broadcast an unsolicited native frame the backend does not model, so native
     /// pass-through endpoints can forward it verbatim. This does not touch the snapshot or the
     /// native-push coverage set; it is a transparent relay of the radio's CAT stream.
