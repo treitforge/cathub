@@ -591,7 +591,7 @@ mod tests {
     #[test]
     fn framer_holds_partial_frames() {
         let mut framer = Framer::new(Framing::SemicolonTerminated);
-        assert!(framer.push(b"FA0000703").is_empty());
+        assert_eq!(framer.push(b"FA0000703"), Vec::<Vec<u8>>::new());
         let frames = framer.push(b"0000;");
         assert_eq!(frames, vec![b"FA00007030000;".to_vec()]);
     }
@@ -601,7 +601,7 @@ mod tests {
         let mut framer = Framer::new(Framing::SemicolonTerminated);
         // Stream more than the cap without ever sending a delimiter.
         let junk = vec![b'X'; MAX_RADIO_FRAME_LEN + 64];
-        assert!(framer.push(&junk).is_empty());
+        assert_eq!(framer.push(&junk), Vec::<Vec<u8>>::new());
         // The partial buffer must have been bounded, not grown unbounded.
         assert!(framer.buf.len() <= MAX_RADIO_FRAME_LEN);
         // Flush whatever junk remains with a delimiter, then a clean frame parses correctly.

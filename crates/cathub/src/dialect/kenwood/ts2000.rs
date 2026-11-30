@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(reply, ERR.to_vec());
         tokio::time::sleep(Duration::from_millis(20)).await;
         // Crucially: no split mutation reached the radio.
-        assert!(backend.mutations().is_empty());
+        assert_eq!(backend.mutations(), Vec::<StateMutation>::new());
     }
 
     #[tokio::test]
@@ -337,7 +337,7 @@ mod tests {
             b"AI0;".to_vec()
         );
         assert!(!ctx.ai_on());
-        assert!(Ts2000Dialect::new().handle(b"AI2;", &ctx).await.is_empty());
+        assert_eq!(Ts2000Dialect::new().handle(b"AI2;", &ctx).await, b"");
         assert_eq!(
             Ts2000Dialect::new().handle(b"AI;", &ctx).await,
             b"AI2;".to_vec()

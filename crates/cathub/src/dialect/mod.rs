@@ -331,7 +331,7 @@ mod tests {
             )
             .await;
         assert_eq!(outcome, ApplyOutcome::Denied);
-        assert!(backend.mutations().is_empty());
+        assert_eq!(backend.mutations(), Vec::<StateMutation>::new());
     }
 
     #[tokio::test]
@@ -350,7 +350,7 @@ mod tests {
             )
             .await;
         assert_eq!(outcome, ApplyOutcome::Ok);
-        assert!(backend.mutations().is_empty());
+        assert_eq!(backend.mutations(), Vec::<StateMutation>::new());
 
         // A genuine change still reaches the radio.
         let outcome = ctx

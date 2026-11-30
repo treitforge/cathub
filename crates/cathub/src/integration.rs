@@ -196,7 +196,7 @@ async fn ts2000_endpoint_never_retargets_vfo() {
         rig.backend.mutations().is_empty(),
         "no status read or VFO-select should mutate the radio"
     );
-    assert!(rig.backend.passthroughs().is_empty());
+    assert_eq!(rig.backend.passthroughs(), Vec::<Vec<u8>>::new());
 }
 
 /// HDSDR/OmniRig click-to-tune uses the TS-2000 endpoint's FA write as "set the displayed
@@ -225,7 +225,7 @@ async fn ts2000_endpoint_fa_write_tunes_active_vfo_b() {
             hz: 14_074_000
         }]
     );
-    assert!(rig.backend.passthroughs().is_empty());
+    assert_eq!(rig.backend.passthroughs(), Vec::<Vec<u8>>::new());
 }
 
 /// HDSDR can issue waterfall click-to-tune writes through `FB` while the radio is receiving
@@ -254,7 +254,7 @@ async fn ts2000_endpoint_fb_write_tunes_active_vfo_a() {
             hz: 14_052_000
         }]
     );
-    assert!(rig.backend.passthroughs().is_empty());
+    assert_eq!(rig.backend.passthroughs(), Vec::<Vec<u8>>::new());
 }
 
 /// HDSDR/OmniRig polls `IF;`, `FA;`, and `FB;`. On active VFO B, `FA;` must report the

@@ -957,7 +957,7 @@ mod tests {
         let (ctx, backend, _s) = ctx_with(EndpointPermissions::read_only());
         assert_eq!(reply_of("F 14074000", &ctx).await, RPRT_EINVAL.to_vec());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        assert!(backend.mutations().is_empty());
+        assert_eq!(backend.mutations(), Vec::<StateMutation>::new());
     }
 
     #[tokio::test]

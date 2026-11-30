@@ -47,6 +47,10 @@ impl Service {
         }
     }
 
+    #[allow(
+        clippy::result_large_err,
+        reason = "Return tonic's status directly to the RPC handlers"
+    )]
     async fn client_id(&self, name: &str) -> Result<ClientId, Status> {
         let name = name.trim();
         if name.is_empty() || name.len() > 64 {
