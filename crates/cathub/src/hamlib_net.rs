@@ -28,6 +28,10 @@ const RPRT_EINVAL: &[u8] = b"RPRT -1\n";
 /// Feature not available on this backend.
 const RPRT_ENAVAIL: &[u8] = b"RPRT -11\n";
 
+fn is_tx_power_watts(args: &[&str]) -> bool {
+    matches!(args, [level] if level.eq_ignore_ascii_case("TX_POWER_WATTS"))
+}
+
 fn vfo_name(vfo: Vfo) -> &'static str {
     match vfo {
         Vfo::A => "VFOA",
@@ -259,6 +263,19 @@ async fn handle_ext(sep: char, rest: &str, ctx: &ClientSessionContext) -> Vec<u8
             format!("PTT: {}", u8::from(snapshot.ptt)),
             "RPRT 0".to_string(),
         ]),
+        "l" | "\\get_level" if is_tx_power_watts(&args) => {
+            let mut records = vec![ext_echo(cmd, &args)];
+            let status = match (reads, snapshot.tx_power) {
+                (false, _) => "RPRT -1",
+                (true, None) => "RPRT -11",
+                (true, Some(power)) => {
+                    records.push(format!("TX_POWER_WATTS: {}", power.watts_decimal()));
+                    "RPRT 0"
+                }
+            };
+            records.push(status.to_string());
+            Some(records)
+        }
         _ => None,
     };
     if let Some(records) = labeled {
@@ -364,6 +381,12 @@ async fn dispatch_plain(cmd: &str, args: &[&str], ctx: &ClientSessionContext) ->
                     RPRT_ENAVAIL.to_vec()
                 }
             }
+        }),
+        "l" | "\\get_level" if is_tx_power_watts(args) => guard_read(ctx, || {
+            snapshot.tx_power.map_or_else(
+                || RPRT_ENAVAIL.to_vec(),
+                |power| format!("{}\n", power.watts_decimal()).into_bytes(),
+            )
         }),
         "l" | "\\get_level" => guard_read(ctx, || {
             if args
@@ -859,6 +882,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn get_tx_power_watts_returns_one_absolute_cached_value() {
+        let (ctx, _b, state) = ctx_with(EndpointPermissions::read_only());
+        state.record(
+            StateChange::TxPower {
+                power: Some(TxPower::from_milliwatts(50_125, 100_000)),
+            },
+            RadioEventSource::PollDiff,
+        );
+
+        assert_eq!(reply_of("l TX_POWER_WATTS", &ctx).await, b"50.125\n");
+        assert_eq!(
+            reply_of("\\get_level tx_power_watts", &ctx).await,
+            b"50.125\n"
+        );
+        assert_eq!(
+            reply_of("+l TX_POWER_WATTS", &ctx).await,
+            b"get_level: TX_POWER_WATTS\nTX_POWER_WATTS: 50.125\nRPRT 0\n"
+        );
+        assert_eq!(reply_of("l TX_POWER_WATTS extra", &ctx).await, RPRT_ENAVAIL);
+    }
+
+    #[tokio::test]
+    async fn get_tx_power_watts_reports_unavailable_without_cached_power() {
+        let (ctx, _b, _state) = ctx_with(EndpointPermissions::read_only());
+        assert_eq!(reply_of("l TX_POWER_WATTS", &ctx).await, RPRT_ENAVAIL);
+        assert_eq!(
+            reply_of(";\\get_level TX_POWER_WATTS", &ctx).await,
+            b"get_level: TX_POWER_WATTS;RPRT -11\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn get_tx_power_watts_requires_read_permission() {
+        let (ctx, _b, state) = ctx_with(EndpointPermissions::from_tokens(&["ptt"]));
+        state.record(
+            StateChange::TxPower {
+                power: Some(TxPower::from_watts(50, 100)),
+            },
+            RadioEventSource::PollDiff,
+        );
+
+        assert_eq!(reply_of("l TX_POWER_WATTS", &ctx).await, RPRT_EINVAL);
+        assert_eq!(
+            reply_of("+l TX_POWER_WATTS", &ctx).await,
+            b"get_level: TX_POWER_WATTS\nRPRT -1\n"
+        );
+    }
+
+    #[tokio::test]
     async fn split_mode_is_unavailable_until_the_transmit_mode_is_observed() {
         let (ctx, _b, state) = ctx_with(EndpointPermissions::read_only());
         state.record(
@@ -885,7 +957,7 @@ mod tests {
         let (ctx, backend, _s) = ctx_with(EndpointPermissions::read_only());
         assert_eq!(reply_of("F 14074000", &ctx).await, RPRT_EINVAL.to_vec());
         tokio::time::sleep(Duration::from_millis(20)).await;
-        assert!(backend.mutations().is_empty());
+        assert_eq!(backend.mutations(), Vec::<StateMutation>::new());
     }
 
     #[tokio::test]

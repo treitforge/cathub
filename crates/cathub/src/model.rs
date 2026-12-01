@@ -41,14 +41,13 @@ impl Vfo {
 /// Configured transmitter output power, normalized for Hamlib clients without using
 /// floating-point values in the universal state.
 ///
-/// Hamlib exposes `RFPOWER` as a relative value from 0 through 1, then converts that value
-/// to milliwatts with `power2mW`. Keeping both observations preserves the exact milliwatt
-/// value reported by a downstream rigctld while still allowing CatHub to serve both calls.
+/// Keep the absolute observation from the radio and its mode-dependent power limit.
+/// Hamlib clients can still use the relative `RFPOWER` and `power2mW` commands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TxPower {
     relative_millionths: u32,
     milliwatts: u32,
-    max_milliwatts: Option<u32>,
+    max_milliwatts: u32,
 }
 
 impl TxPower {
@@ -92,32 +91,20 @@ impl TxPower {
         TxPower {
             relative_millionths,
             milliwatts,
-            max_milliwatts: Some(max_milliwatts),
+            max_milliwatts,
         }
     }
 
-    /// Build an observation returned by a downstream rigctld. The maximum is inferred so
-    /// CatHub can service later `power2mW` requests at other relative levels.
-    pub(crate) fn from_relative_millionths(
-        relative_millionths: u32,
-        milliwatts: u32,
-    ) -> Option<Self> {
-        if relative_millionths > Self::RELATIVE_SCALE {
-            return None;
-        }
-        let max_milliwatts = if relative_millionths == 0 {
-            None
+    /// Render the observed watts without a second mode-dependent conversion.
+    pub(crate) fn watts_decimal(self) -> String {
+        let watts = self.milliwatts / 1_000;
+        let fraction = self.milliwatts % 1_000;
+        if fraction == 0 {
+            watts.to_string()
         } else {
-            let numerator = u64::from(milliwatts)
-                .saturating_mul(u64::from(Self::RELATIVE_SCALE))
-                .saturating_add(u64::from(relative_millionths / 2));
-            u32::try_from(numerator / u64::from(relative_millionths)).ok()
-        };
-        Some(TxPower {
-            relative_millionths,
-            milliwatts,
-            max_milliwatts,
-        })
+            let fraction = format!("{fraction:03}");
+            format!("{watts}.{}", fraction.trim_end_matches('0'))
+        }
     }
 
     /// Render the cached relative value as a compact decimal accepted by Hamlib clients.
@@ -143,8 +130,7 @@ impl TxPower {
         if relative_millionths == 0 {
             return Some(0);
         }
-        let max_milliwatts = self.max_milliwatts?;
-        let numerator = u64::from(max_milliwatts)
+        let numerator = u64::from(self.max_milliwatts)
             .saturating_mul(u64::from(relative_millionths))
             .saturating_add(u64::from(Self::RELATIVE_SCALE / 2));
         u32::try_from(numerator / u64::from(Self::RELATIVE_SCALE)).ok()
@@ -576,11 +562,24 @@ mod tests {
         assert_eq!(native.milliwatts_for_relative(500_000), Some(50_000));
         assert_eq!(native.milliwatts_for_relative(250_000), Some(25_000));
 
-        let bridged = TxPower::from_relative_millionths(500_000, 50_000)
-            .expect("valid downstream power observation");
-        assert_eq!(bridged.milliwatts_for_relative(500_000), Some(50_000));
-        assert_eq!(bridged.milliwatts_for_relative(1_000_000), Some(100_000));
-        assert_eq!(bridged.milliwatts_for_relative(1_000_001), None);
+        assert_eq!(native.milliwatts_for_relative(1_000_000), Some(100_000));
+        assert_eq!(native.milliwatts_for_relative(1_000_001), None);
+    }
+
+    #[test]
+    fn tx_power_formats_watts_without_losing_milliwatts() {
+        for (milliwatts, expected) in [
+            (0, "0"),
+            (1, "0.001"),
+            (50_000, "50"),
+            (50_010, "50.01"),
+            (50_125, "50.125"),
+        ] {
+            assert_eq!(
+                TxPower::from_milliwatts(milliwatts, 100_000).watts_decimal(),
+                expected
+            );
+        }
     }
 
     #[test]

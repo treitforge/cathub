@@ -205,9 +205,9 @@ mod tests {
         let (ctx, _backend, _state, ptt) =
             ctx_with(EndpointPermissions::from_tokens(&["read", "ptt"]));
         let dialect = TransparentTs590Dialect::new();
-        assert!(dialect.handle(b"TX;", &ctx).await.is_empty());
+        assert_eq!(dialect.handle(b"TX;", &ctx).await, b"");
         assert_eq!(ptt.owner(), Some(1), "TX must take the shared PTT lease");
-        assert!(dialect.handle(b"RX;", &ctx).await.is_empty());
+        assert_eq!(dialect.handle(b"RX;", &ctx).await, b"");
         assert_eq!(ptt.owner(), None, "RX must release the shared PTT lease");
     }
 
@@ -240,7 +240,7 @@ mod tests {
         let (ctx, backend, _state, _ptt) = ctx_with(EndpointPermissions::read_only());
         let dialect = TransparentTs590Dialect::new();
         assert_eq!(dialect.handle(b"AI;", &ctx).await, b"AI0;");
-        assert!(dialect.handle(b"AI2;", &ctx).await.is_empty());
+        assert_eq!(dialect.handle(b"AI2;", &ctx).await, b"");
         assert!(ctx.ai_on());
         assert_eq!(dialect.handle(b"AI;", &ctx).await, b"AI2;");
         assert!(

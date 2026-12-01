@@ -355,7 +355,7 @@ mod tests {
             ERR.to_vec()
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
-        assert!(backend.mutations().is_empty());
+        assert_eq!(backend.mutations(), Vec::<StateMutation>::new());
     }
 
     #[tokio::test]
@@ -393,7 +393,7 @@ mod tests {
         // After enabling, a read reports 2 and leaves it enabled (regression: a read used
         // to be parsed as a write with an empty payload and silently disabled auto-info,
         // which froze native clients like ARCP-590 that poll AI; as a keepalive).
-        assert!(Ts590Dialect::new().handle(b"AI2;", &ctx).await.is_empty());
+        assert_eq!(Ts590Dialect::new().handle(b"AI2;", &ctx).await, b"");
         assert!(ctx.ai_on());
         assert_eq!(
             Ts590Dialect::new().handle(b"AI;", &ctx).await,
@@ -405,7 +405,7 @@ mod tests {
     #[tokio::test]
     async fn ai_toggle_is_virtualized_and_drives_notifications() {
         let (ctx, _b) = ctx_with(EndpointPermissions::read_only());
-        assert!(Ts590Dialect::new().handle(b"AI2;", &ctx).await.is_empty());
+        assert_eq!(Ts590Dialect::new().handle(b"AI2;", &ctx).await, b"");
         assert!(ctx.ai_on());
         let note = Ts590Dialect::new().format_notification(
             &StateChange::Freq {
@@ -562,7 +562,7 @@ mod tests {
             ERR.to_vec()
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
-        assert!(backend.passthroughs().is_empty());
+        assert_eq!(backend.passthroughs(), Vec::<Vec<u8>>::new());
     }
 
     #[tokio::test]

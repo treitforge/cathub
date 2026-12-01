@@ -728,7 +728,7 @@ mod tests {
             .expect("second");
         assert!(second.is_empty(), "second job must remain queued");
 
-        assert!(broker.observe_status(busy()).is_empty());
+        assert_eq!(broker.observe_status(busy()), Vec::<PhysicalAction>::new());
         let boundary = broker.observe_status(idle());
         assert_eq!(
             boundary,
@@ -828,7 +828,7 @@ mod tests {
             broker.cancel_client(1, true),
             vec![PhysicalAction::Write(vec![0x0a])]
         );
-        assert!(broker.cancel_client(2, true).is_empty());
+        assert_eq!(broker.cancel_client(2, true), Vec::<PhysicalAction>::new());
     }
 
     #[test]
@@ -837,7 +837,7 @@ mod tests {
         broker.enqueue(1, b"CQ".to_vec(), None, false, Instant::now());
         let (canceled, actions) = broker.cancel_job(2, 1);
         assert!(!canceled);
-        assert!(actions.is_empty());
+        assert_eq!(actions, Vec::<PhysicalAction>::new());
         assert_eq!(broker.snapshot().active_client_id, Some(1));
     }
 
@@ -919,10 +919,12 @@ mod tests {
     #[test]
     fn per_client_profile_is_replayed_only_when_that_client_becomes_active() {
         let mut broker = connected();
-        assert!(broker
-            .set_client_command(2, vec![0x0e, 0x04])
-            .expect("client")
-            .is_empty());
+        assert_eq!(
+            broker
+                .set_client_command(2, vec![0x0e, 0x04])
+                .expect("client"),
+            Vec::<PhysicalAction>::new()
+        );
         let (_, actions) = broker
             .enqueue(2, b"E".to_vec(), None, false, Instant::now())
             .expect("job");
@@ -962,10 +964,12 @@ mod tests {
             .enqueue(1, b"T".to_vec(), None, true, Instant::now())
             .expect("active stream");
         assert_eq!(broker.applied_profile_client_id, Some(1));
-        assert!(broker
-            .set_client_command(1, vec![0x0e, 0x04])
-            .expect("active client")
-            .is_empty());
+        assert_eq!(
+            broker
+                .set_client_command(1, vec![0x0e, 0x04])
+                .expect("active client"),
+            Vec::<PhysicalAction>::new()
+        );
         assert_eq!(broker.applied_profile_client_id, None);
 
         broker.observe_status(busy());
