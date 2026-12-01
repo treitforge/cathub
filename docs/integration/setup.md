@@ -14,10 +14,10 @@ Verify the archive with the checksum.
 Extract the archive.
 Put `cathub` or `cathub.exe` on `PATH`.
 
-If Rust 1.88 or newer is already installed, the equivalent installation from crates.io is:
+To install the version on crates.io, use Rust 1.88 or newer.
 
 ```powershell
-cargo install cathub --version 0.2.1
+cargo install cathub
 ```
 
 To build from source instead:

@@ -20,18 +20,18 @@ The daemon leaves the station unkeyed after shutdown or a client failure.
 
 ## Install
 
-Install the daemon from crates.io with Rust 1.88 or newer:
-
-```powershell
-cargo install cathub --version 0.2.1
-```
-
-You can also download the Windows or Linux archive from the
+Download the Windows or Linux archive from the
 [GitHub Releases page](https://github.com/treitforge/cathub/releases).
 Download the adjacent SHA-256 checksum.
 Verify the archive with the checksum.
 Extract the archive.
 Put `cathub` or `cathub.exe` on `PATH`.
+
+To install the version on crates.io, use Rust 1.88 or newer.
+
+```powershell
+cargo install cathub
+```
 
 To build the daemon from source:
 
